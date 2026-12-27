@@ -107,6 +107,13 @@ jobs:
             sed -i '/system_ext_specific/d' "$f"
           done
           grep -rn "system_ext_specific" vendor/mediatek/interfaces vendor/realme 2>/dev/null || echo "clean"
+          # Vendor blobs (11-rmui1) copy their own apns-conf.xml to
+          # product/etc, clashing with the LineageOS one from
+          # common_full_phone (kati: overriding commands for target
+          # .../product/etc/apns-conf.xml, run 52133574271).
+          # Keep the LineageOS APN list; drop the blob copy.
+          sed -i '/apns-conf\.xml/d' vendor/realme/RMX2020/RMX2020-vendor.mk
+          grep -n "apns" vendor/realme/RMX2020/RMX2020-vendor.mk || echo "apns clean"
 
       - name: Apply Q_asb backports (optional)
         if: ${{ inputs.apply_q_asb }}
