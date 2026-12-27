@@ -129,8 +129,13 @@ jobs:
           # defined under test/vts, so Soong bootstrap fails with
           # undefined-module errors if test/ is removed (run
           # 52122649397). Disk after prune was 62G, enough to keep.
+          # NOTE: do NOT prune prebuilts/sdk, prebuilts/ndk or
+          # prebuilts/misc either - they define androidx.*, guava,
+          # asm and ndk_* modules referenced across the tree, and
+          # Soong bootstrap fails on undefined modules / missing
+          # prebuilts/sdk jars if removed (run 52126139171).
+          # 61G was free after prune, so keeping them is safe.
           rm -rf prebuilts/android-emulator prebuilts/qemu-kernel \
-                 prebuilts/sdk prebuilts/ndk prebuilts/misc \
                  prebuilts/clang/host/darwin-x86 prebuilts/gcc/darwin-x86 \
                  external/qemu development/sdk \
                  tools/asuite prebuilts/asuite
