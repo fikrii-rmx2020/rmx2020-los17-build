@@ -1,30 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- RMX2020 LineageOS 17.1 local manifest (public repos only). -->
 <manifest>
-  <remote name="github" fetch="https://github.com/" />
+  <remote name="gh-rmx2020" fetch="https://github.com/" />
 
   <!-- Device tree (backported 18.1-rmui1 -> 17.1) -->
   <project name="fikrii-rmx2020/device_realme_RMX2020"
            path="device/realme/RMX2020"
-           remote="github" revision="lineage-17.1" />
+           remote="gh-rmx2020" revision="lineage-17.1" />
 
   <!-- Kernel, Q branch -->
   <project name="sarthakroy2002/kernel_realme_RMX2020"
            path="kernel/realme/RMX2020"
-           remote="github" revision="Q" />
+           remote="gh-rmx2020" revision="Q" />
 
   <!-- System-side vendor blobs (prebuilt RMUI1 vendor stays on device) -->
   <project name="Realme-G70-Series/vendor_realme_RMX2020"
            path="vendor/realme/RMX2020"
-           remote="github" revision="11-rmui1" />
+           remote="gh-rmx2020" revision="11-rmui1" />
 
   <!-- MediaTek IMS (fallback route; primary is phh ImsService.apk) -->
   <project name="Realme-G70-Series/vendor_mediatek_ims"
            path="vendor/mediatek/ims"
-           remote="github" revision="eleven" />
+           remote="gh-rmx2020" revision="eleven" />
 
   <!-- MediaTek interfaces -->
   <project name="Realme-G70-Series/vendor_mediatek_interfaces"
            path="vendor/mediatek/interfaces"
-           remote="github" revision="dumaloo-release" />
+           remote="gh-rmx2020" revision="dumaloo-release" />
 </manifest>
