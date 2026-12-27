@@ -97,6 +97,17 @@ jobs:
           df -h; free -h
           du -sh . 2>/dev/null || true
 
+      - name: Patch R+ Soong properties for Q
+        run: |
+          cd "$SRC_DIR"
+          # vendor/mediatek/interfaces (dumaloo-release) is an R+ tree;
+          # system_ext_specific is unknown to Q Soong. Strip it.
+          grep -rl "system_ext_specific" vendor/mediatek/interfaces vendor/realme 2>/dev/null | while read -r f; do
+            echo "patching $f"
+            sed -i '/system_ext_specific/d' "$f"
+          done
+          grep -rn "system_ext_specific" vendor/mediatek/interfaces vendor/realme 2>/dev/null || echo "clean"
+
       - name: Apply Q_asb backports (optional)
         if: ${{ inputs.apply_q_asb }}
         run: |
