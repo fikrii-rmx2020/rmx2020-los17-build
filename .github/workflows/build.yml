@@ -135,9 +135,12 @@ jobs:
           # Soong bootstrap fails on undefined modules / missing
           # prebuilts/sdk jars if removed (run 52126139171).
           # 61G was free after prune, so keeping them is safe.
+          # NOTE: do NOT prune development/sdk either - it defines
+          # platform_tools_version used by system/core/fastboot
+          # (run 52129898392).
           rm -rf prebuilts/android-emulator prebuilts/qemu-kernel \
                  prebuilts/clang/host/darwin-x86 prebuilts/gcc/darwin-x86 \
-                 external/qemu development/sdk \
+                 external/qemu \
                  tools/asuite prebuilts/asuite
           df -h; free -h
           avail=$(df --output=avail -BG . | tail -1 | tr -dc '0-9')
