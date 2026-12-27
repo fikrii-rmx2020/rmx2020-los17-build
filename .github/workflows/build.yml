@@ -1,0 +1,175 @@
+name: Build LineageOS 17.1 RMX2020
+
+# Public repo, public artifacts. No secrets are used or needed.
+# First-build goal: sync + lunch + compile attempt with logs.
+# NOT a guaranteed bootable ROM.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply_q_asb:
+        description: "Apply Q_asb security backports (needs history; slow, may conflict)"
+        type: boolean
+        default: false
+      build_type:
+        description: "Build variant"
+        type: choice
+        options: [userdebug, user, eng]
+        default: userdebug
+
+permissions:
+  contents: write   # for the prerelease asset upload only
+
+concurrency:
+  group: rmx2020-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      SRC_DIR: ${{ github.workspace }}/lineage
+      USE_CCACHE: "0"
+      CCACHE_DISABLE: "1"
+    steps:
+      - name: Maximize build space
+        uses: easimon/maximize-build-space@v10
+        with:
+          root-reserve-mb: 4096
+          temp-reserve-mb: 1024
+          swap-size-mb: 4096
+          remove-dotnet: "true"
+          remove-android: "true"
+          remove-haskell: "true"
+          remove-codeql: "true"
+          remove-docker-images: "true"
+
+      - name: Checkout build repo
+        uses: actions/checkout@v7
+
+      - name: Disk/RAM report + fail-fast check
+        run: |
+          df -h; free -h; nproc
+          avail=$(df --output=avail -BG "$GITHUB_WORKSPACE" | tail -1 | tr -dc '0-9')
+          echo "Available: ${avail}G"
+          if [ "$avail" -lt 70 ]; then
+            echo "::error::Only ${avail}G free after maximize-build-space; need >=70G"
+            exit 1
+          fi
+
+      - name: Install build dependencies (LOS 17.1 on Ubuntu 22.04)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential curl flex g++-multilib gcc-multilib \
+            git gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev \
+            lib32z1-dev liblz4-tool libncurses5 libncurses5-dev \
+            libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop \
+            pngcrush rsync schedtool squashfs-tools xsltproc zip \
+            zlib1g-dev python3 python-is-python3 openjdk-11-jdk-headless
+          git config --global user.email "ci@localhost"
+          git config --global user.name "CI"
+          git config --global color.ui false
+          df -h; free -h
+
+      - name: Install repo tool
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod a+x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Repo init (lineage-17.1, shallow)
+        run: |
+          mkdir -p "$SRC_DIR" && cd "$SRC_DIR"
+          repo init -u https://github.com/LineageOS/android.git \
+            -b lineage-17.1 --depth=1 --no-tags --no-clone-bundle
+          mkdir -p .repo/local_manifests
+          cp "$GITHUB_WORKSPACE/local_manifests/rmx2020.xml" .repo/local_manifests/
+          df -h
+
+      - name: Repo sync (shallow, optimized)
+        run: |
+          cd "$SRC_DIR"
+          repo sync -c --no-tags --no-clone-bundle --optimized-fetch \
+            --prune --fail-fast -j"$(nproc)"
+          df -h; free -h
+          du -sh . 2>/dev/null || true
+
+      - name: Apply Q_asb backports (optional)
+        if: ${{ inputs.apply_q_asb }}
+        run: |
+          # NOTE: repopick cherry-picks Gerrit topics and generally
+          # needs commit history; this tree is --depth=1, so expect
+          # failures/conflicts. That is why this defaults to false
+          # for the first bring-up build. See README.
+          SRC_DIR="$SRC_DIR" bash "$GITHUB_WORKSPACE/scripts/02-apply-q-asb.sh"
+          df -h
+
+      - name: Prune disk (repo metadata + unused prebuilts)
+        run: |
+          cd "$SRC_DIR"
+          rm -rf .repo
+          rm -rf prebuilts/android-emulator prebuilts/qemu-kernel \
+                 prebuilts/sdk prebuilts/ndk prebuilts/misc \
+                 prebuilts/clang/host/darwin-x86 prebuilts/gcc/darwin-x86 \
+                 external/qemu cts test development/sdk
+          df -h; free -h
+          avail=$(df --output=avail -BG . | tail -1 | tr -dc '0-9')
+          echo "Available after prune: ${avail}G"
+          if [ "$avail" -lt 25 ]; then
+            echo "::error::Only ${avail}G free before build; need >=25G"
+            exit 1
+          fi
+
+      - name: Lunch
+        run: |
+          cd "$SRC_DIR"
+          set -o pipefail
+          . build/envsetup.sh
+          lunch "lineage_RMX2020-${{ inputs.build_type }}" 2>&1 | tee "$GITHUB_WORKSPACE/lunch.log"
+          df -h; free -h
+
+      - name: Build (mka bacon)
+        run: |
+          cd "$SRC_DIR"
+          set -o pipefail
+          . build/envsetup.sh
+          lunch "lineage_RMX2020-${{ inputs.build_type }}"
+          mka bacon 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          df -h; free -h
+
+      - name: Collect outputs
+        if: always()
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out-artifacts"
+          cp "$GITHUB_WORKSPACE/lunch.log" "$GITHUB_WORKSPACE/build.log" \
+             "$GITHUB_WORKSPACE/out-artifacts/" 2>/dev/null || true
+          cd "$SRC_DIR/out/target/product/RMX2020" 2>/dev/null || exit 0
+          cp -v lineage-*.zip boot.img recovery.img dtbo.img vbmeta.img \
+             "$GITHUB_WORKSPACE/out-artifacts/" 2>/dev/null || true
+          ls -lh "$GITHUB_WORKSPACE/out-artifacts/"
+
+      - name: Upload artifact (public)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lineage-RMX2020-${{ github.run_number }}
+          path: out-artifacts/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Publish prerelease asset (public)
+        if: success()
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "RMX2020 LOS17.1 build ${{ github.run_number }} (untested)"
+          prerelease: true
+          body: |
+            Automated userdebug bring-up build. UNTESTED.
+            Vanilla, no GApps. Requires RMUI 1.0 (A.59) base.
+            Signed with test/dev keys in CI; release-keys signing
+            is done locally, never in CI.
+          files: out-artifacts/lineage-*.zip
