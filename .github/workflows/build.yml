@@ -38,7 +38,11 @@ jobs:
         with:
           root-reserve-mb: 4096
           temp-reserve-mb: 1024
-          swap-size-mb: 4096
+          # 8G swap: runner lost communication twice in a row
+          # (52535600461 in sync, 52546587304 at 80% compile),
+          # consistent with memory/CPU starvation of the runner
+          # agent on the 4-vCPU/16G public runner.
+          swap-size-mb: 8192
           remove-dotnet: "true"
           remove-android: "true"
           remove-haskell: "true"
@@ -92,8 +96,10 @@ jobs:
       - name: Repo sync (shallow, optimized)
         run: |
           cd "$SRC_DIR"
+          # -j2 (was -j$(nproc)=4): run 52535600461 died logless
+          # in sync with "runner lost communication".
           repo sync -c --no-tags --no-clone-bundle --optimized-fetch \
-            --prune --fail-fast -j"$(nproc)"
+            --prune --fail-fast -j2
           df -h; free -h
           du -sh . 2>/dev/null || true
 
@@ -171,7 +177,11 @@ jobs:
           set -o pipefail
           . build/envsetup.sh
           lunch "lineage_RMX2020-${{ inputs.build_type }}"
-          mka bacon 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          # -j3 (mka defaults to -j$(nproc)=4; last -j wins):
+          # run 52546587304 lost the runner at 80% compile.
+          # -j2 would risk the 350m job timeout; -j3 + 8G swap
+          # is the balance.
+          mka bacon -j3 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
           df -h; free -h
 
       - name: Collect outputs
